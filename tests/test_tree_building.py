@@ -98,13 +98,20 @@ class BioNJTreeBuildingTests(unittest.TestCase):
                 """,
             )
 
-            with self.assertRaises(appFunctions.ExternalToolError) as raised:
-                appFunctions.MainFunctions().build_trees(
-                    root, [alignment], str(fastme), threads=1
-                )
+            with self.assertLogs(level="ERROR") as logs:
+                with self.assertRaises(appFunctions.ExternalToolError) as raised:
+                    appFunctions.MainFunctions().build_trees(
+                        root, [alignment], str(fastme), threads=1
+                    )
 
             self.assertIn("FastME", str(raised.exception))
             self.assertIn("cannot calculate distances", str(raised.exception))
+            self.assertEqual(len(logs.records), 1)
+            self.assertIn(
+                "FastME failed (exit code 9): cannot calculate distances",
+                logs.output[0],
+            )
+            self.assertIn("--method=I", logs.output[0])
 
     def test_build_trees_reports_when_fastme_produces_no_tree(self):
         with tempfile.TemporaryDirectory() as tmp:

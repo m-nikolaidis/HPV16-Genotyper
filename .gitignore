@@ -88,7 +88,6 @@ src/.vscode
 input
 ideas
 src/Results_directory/*
-src/resources/*
 src/TODO.md
 src/test*.py
 src/misc/exampleData.fa
@@ -97,14 +96,6 @@ problematicCancerSNPs/*
 *.ai
 *.pdf
 Untracked/*
-
-# MS office and simple text
-*.docx
-*.xlsx
-# Required at runtime by the annotation step; must ship with the app.
-!hpv16genotyper/resources/SNPs_annotation.xlsx
-*.pptp
-*.txt
 
 # Compiled versions
 Compile/*

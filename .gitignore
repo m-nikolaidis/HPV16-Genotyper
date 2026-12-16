@@ -88,7 +88,6 @@ src/.vscode
 input
 ideas
 src/Results_directory/*
-src/resources/*
 src/TODO.md
 src/test*.py
 src/misc/exampleData.fa
@@ -98,12 +97,9 @@ problematicCancerSNPs/*
 *.pdf
 Untracked/*
 
-# MS office and simple text
-*.docx
-*.xlsx
-*.pptp
-*.txt
-
 # Compiled versions
 Compile/*
 !requirements.txt
+
+# Output of the end-to-end test run (tests/smoke_pipeline.py)
+test-output/

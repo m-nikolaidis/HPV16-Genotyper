@@ -9,9 +9,18 @@ version = "0.1.0"
 
 [dependencies]
 python = "3.12.*"
+
+# Bioconda has no Windows builds of the external tools. Windows packages get
+# them from hpv16genotyper/misc/download_windows_binaries.sh (run in CI).
+[target.linux-64.dependencies]
 blast = ">=2.17.0,<3"
 muscle = "==3.8.1551"
-fasttree = ">=2.2.0,<3"
+fastme = ">=2.1.6.3,<3"
+
+[target.osx-arm64.dependencies]
+blast = ">=2.17.0,<3"
+muscle = "==3.8.1551"
+fastme = ">=2.1.6.3,<3"
 
 [pypi-dependencies]
 biopython = ">=1.78"
@@ -24,3 +33,6 @@ pyqtgraph = ">=0.12"
 plotly = ">=5.0"
 ete3 = ">=3.1"
 qled = ">=1.3.1"
+# Used to build the packaged applications in CI; pinned here so the version
+# is resolved in pixi.lock for every platform.
+pyinstaller = ">=6,<7"

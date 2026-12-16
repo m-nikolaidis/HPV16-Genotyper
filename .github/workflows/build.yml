@@ -3,6 +3,9 @@ name: Build application
 on:
   push:
     branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,17 +17,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          # macos-15 and macos-26 are the only images GitHub still offers;
+          # a retired label leaves the job cancelled with no log at all.
+          # Plain "macos-15" is the arm64 image.
+          - os: macos-15
             platform: macos-arm64
             separator: ":"
             artifact_path: dist/HPV16-Genotyper.app
           - os: ubuntu-latest
             platform: linux-x86_64
             separator: ":"
-            artifact_path: dist/HPV16-Genotyper
-          - os: windows-latest
-            platform: windows-x86_64
-            separator: ";"
             artifact_path: dist/HPV16-Genotyper
     runs-on: ${{ matrix.os }}
 
@@ -43,23 +45,40 @@ jobs:
         # the selected native runner platform in CI instead.
         run: pixi install
 
-      - name: Install PyInstaller in pixi environment
-        run: pixi run python -m pip install "pyinstaller>=6,<7"
+      - name: Run unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          HPV16_TEST_OUTPUT: test-output/${{ matrix.platform }}
+        run: pixi run python -m unittest discover -s tests -t . -v
+
+      - name: Upload example-data test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output-${{ matrix.platform }}
+          path: test-output/${{ matrix.platform }}
+          include-hidden-files: true
+          if-no-files-found: warn
 
       - name: Bundle application
         shell: bash
         run: |
           set -euo pipefail
 
+          # Resolved by the same lookup the application uses at runtime, so
+          # the package cannot miss a tool the app will ask for. Quoting a
+          # python -c one-liner here does not survive pixi's own shell.
+          # Read with a while loop, not mapfile: the macOS runner has bash 3.2.
           binary_args=()
-          for binary in makeblastdb blastn muscle fasttree; do
-            path="$(pixi run python -c "import shutil; print(shutil.which('$binary') or '')")"
-            if [[ -z "$path" ]]; then
-              echo "Could not resolve $binary from pixi environment" >&2
-              exit 1
-            fi
+          while IFS= read -r path; do
+            path="${path%$'\r'}"
+            [ -n "$path" ] || continue
             binary_args+=(--add-binary "$path${{ matrix.separator }}bin")
-          done
+          done < <(pixi run python hpv16genotyper/misc/resolve_tools.py)
+          if [ ${#binary_args[@]} -eq 0 ]; then
+            echo "No external tools resolved from the pixi environment" >&2
+            exit 1
+          fi
 
           pixi run pyinstaller \
             --noconfirm \
@@ -71,9 +90,184 @@ jobs:
             "${binary_args[@]}" \
             hpv16genotyper/app.py
 
-      - name: Upload macOS application
+      - name: Archive application
+        shell: bash
+        # Archived on the runner, not in the release job: upload-artifact
+        # follows symlinks, which would flatten the macOS .app bundle.
+        run: |
+          set -euo pipefail
+          case "${{ matrix.platform }}" in
+            macos-arm64)
+              ditto -c -k --keepParent "${{ matrix.artifact_path }}" \
+                "HPV16-Genotyper-${{ matrix.platform }}.zip"
+              ;;
+            linux-x86_64)
+              tar -czf "HPV16-Genotyper-${{ matrix.platform }}.tar.gz" \
+                -C dist HPV16-Genotyper
+              ;;
+            *)
+              echo "No archive command for ${{ matrix.platform }}" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Upload application
         uses: actions/upload-artifact@v4
         with:
           name: HPV16-Genotyper-${{ matrix.platform }}
-          path: ${{ matrix.artifact_path }}
+          path: HPV16-Genotyper-${{ matrix.platform }}.*
           if-no-files-found: error
+
+  windows-tools:
+    # BLAST+ and MUSCLE are downloaded as official Windows builds; FastME has
+    # none, so it is cross-compiled with MinGW-w64 here.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install cross-build toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            autoconf automake make mingw-w64
+
+      - name: Cache downloaded archives
+        uses: actions/cache@v4
+        with:
+          path: downloads/windows/cache
+          key: windows-tools-${{ hashFiles('hpv16genotyper/misc/download_windows_binaries.sh') }}
+
+      - name: Download and build Windows tools
+        run: ./hpv16genotyper/misc/download_windows_binaries.sh
+
+      - name: Upload Windows tools
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tools
+          path: downloads/windows/bin
+          if-no-files-found: error
+          retention-days: 7
+
+  pyinstaller-windows:
+    needs: windows-tools
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download Windows tools
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-tools
+          path: windows-tools
+
+      - name: Verify Windows tools
+        working-directory: windows-tools
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS
+          ./blastn.exe -version
+          ./makeblastdb.exe -version
+          ./muscle.exe -version
+          ./fastme.exe --version
+
+      - name: Set up pixi
+        uses: prefix-dev/setup-pixi@v0.8.1
+        with:
+          pixi-version: latest
+          cache: true
+
+      - name: Install pixi environment
+        run: pixi install
+
+      - name: Bundle application
+        env:
+          # Keep Git Bash from rewriting the "source;destination" arguments.
+          MSYS_NO_PATHCONV: "1"
+        run: |
+          set -euo pipefail
+
+          binary_args=()
+          for file in windows-tools/*.exe windows-tools/*.dll; do
+            binary_args+=(--add-binary "$file;bin")
+          done
+
+          pixi run pyinstaller \
+            --noconfirm \
+            --clean \
+            --windowed \
+            --onedir \
+            --name HPV16-Genotyper \
+            --add-data "hpv16genotyper/resources;resources" \
+            "${binary_args[@]}" \
+            hpv16genotyper/app.py
+
+      - name: Run example data through the bundled tools
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          test -f dist/HPV16-Genotyper/HPV16-Genotyper.exe
+          bundled_bin="dist/HPV16-Genotyper/_internal/bin"
+          for tool in makeblastdb blastn muscle fastme; do
+            test -f "$bundled_bin/$tool.exe"
+          done
+          pixi run python -m tests.smoke_pipeline \
+            --bin-dir "$bundled_bin" \
+            --output test-output/windows-x86_64
+
+      - name: Upload example-data test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output-windows-x86_64
+          path: test-output/windows-x86_64
+          include-hidden-files: true
+          if-no-files-found: warn
+
+      - name: Archive application
+        run: |
+          set -euo pipefail
+          cd dist
+          7z a -tzip "../HPV16-Genotyper-windows-x86_64.zip" HPV16-Genotyper
+
+      - name: Upload application
+        uses: actions/upload-artifact@v4
+        with:
+          name: HPV16-Genotyper-windows-x86_64
+          path: HPV16-Genotyper-windows-x86_64.zip
+          if-no-files-found: error
+
+  release:
+    # Only for a pushed v* tag, and only once every platform has built and
+    # passed its tests. The release is left as a draft to review and publish.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [pyinstaller, pyinstaller-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download application archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: HPV16-Genotyper-*
+          path: release-files
+          merge-multiple: true
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -l release-files
+          test "$(ls release-files | wc -l)" -eq 3
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --draft \
+            --generate-notes \
+            release-files/*

@@ -55,12 +55,16 @@ class ExternalToolFailureTests(unittest.TestCase):
     def test_run_external_includes_exit_code_and_stderr_summary(self):
         completed = type("Completed", (), {"returncode": 17, "stderr": "bad\ninput"})()
         with patch.object(appFunctions.subprocess, "run", return_value=completed):
-            with self.assertRaises(appFunctions.ExternalToolError) as raised:
-                appFunctions._run_external(["tool", "--input", "file"], "MUSCLE")
+            with self.assertLogs(level="ERROR") as logs:
+                with self.assertRaises(appFunctions.ExternalToolError) as raised:
+                    appFunctions._run_external(["tool", "--input", "file"], "MUSCLE")
 
         self.assertIn("MUSCLE", str(raised.exception))
         self.assertIn("exit code 17", str(raised.exception))
         self.assertIn("bad input", str(raised.exception))
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn("MUSCLE failed (exit code 17): bad input", logs.output[0])
+        self.assertIn("command=['tool', '--input', 'file']", logs.output[0])
 
     def test_blastn_failure_stops_timer_and_joins_pool(self):
         with tempfile.TemporaryDirectory() as tmp:

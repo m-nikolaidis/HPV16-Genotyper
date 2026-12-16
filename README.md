@@ -59,6 +59,93 @@ More information and a help video can be found in our laboratory's [website](htt
 
 The _newer_ versions should be available from github actions
 
+### Phylogenetic trees
+
+Gene trees are inferred from the MUSCLE nucleotide alignments with the BioNJ
+method implemented by FastME, over Kimura two-parameter distances with
+pairwise deletion of gaps, and 100 bootstrap replicates. The Kimura distance
+and the number of replicates match the settings the published tool used
+through SeaView, which was run with plain neighbour joining rather than BioNJ.
+The bootstrap seed is fixed (`--seed`), so repeated runs give identical
+support values; SeaView had no seed option and its values varied between runs.
+The defaults live in `NJ_METHOD`, `NJ_MODEL`, `NJ_BOOTSTRAP_REPLICATES` and
+`NJ_BOOTSTRAP_SEED` in `hpv16genotyper/appFunctions.py`.
+
+### Prepare external tools for a Windows package
+
+The Windows executables are downloaded on demand and are not stored in Git.
+The `Build application` GitHub workflow does this automatically (job
+`windows-tools`), bundles the result into the Windows package and runs
+`tests/smoke_pipeline.py` against the bundled executables. To do it by hand
+on a Debian or Ubuntu packaging host, install the required cross-build tools:
+
+```bash
+sudo apt install curl tar coreutils make autoconf automake mingw-w64
+```
+
+Then run:
+
+```bash
+./hpv16genotyper/misc/download_windows_binaries.sh
+```
+
+The script downloads checksum-pinned BLAST+ 2.17.0 and MUSCLE 3.8.31 Windows
+binaries, downloads pinned FastME 2.1.6.4 source, and compiles FastME with
+`x86_64-w64-mingw32-gcc`. The packaging-ready executables and BLAST runtime
+libraries are written to `downloads/windows/bin/`. Downloaded archives are
+cached under `downloads/windows/cache/`; both directories are ignored by Git.
+
+An alternative output directory can be passed as the first argument:
+
+```bash
+./hpv16genotyper/misc/download_windows_binaries.sh /path/to/windows-tools
+```
+
+## Testing
+
+```bash
+QT_QPA_PLATFORM=offscreen pixi run python -m unittest discover -s tests -t . -v
+```
+
+The suite includes an end-to-end run on `hpv16genotyper/misc/exampleData.fa`
+(three HPV16 genomes and one HPV35 genome that must be filtered out). Its
+result tables are compared with `tests/expected/exampleData/`, each tree must
+have exactly the same relationships (unrooted topology) as the reference tree
+there, and the full output of the run is kept in `test-output/exampleData/`.
+To run only that test, optionally with other executables:
+
+```bash
+QT_QPA_PLATFORM=offscreen pixi run python -m tests.smoke_pipeline [--bin-dir DIR]
+```
+
+After an intended change to the results, refresh the reference with
+`--update-expected` and review the diff before committing it. In CI each
+platform uploads its run as a `test-output-<platform>` artifact.
+
+## Releasing
+
+Pushing a `v*` tag builds every platform, runs the tests, and opens a **draft**
+GitHub release with the three packages attached:
+
+```bash
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+Check the draft under Releases on GitHub, then publish it. Nothing is public
+until you do. The assets are:
+
+| file | contents |
+| --- | --- |
+| `HPV16-Genotyper-macos-arm64.zip` | the `.app` bundle, archived with `ditto` |
+| `HPV16-Genotyper-linux-x86_64.tar.gz` | the application directory |
+| `HPV16-Genotyper-windows-x86_64.zip` | the application directory |
+
+Each archive is made on its own runner, because the artifact upload follows
+symlinks and would otherwise flatten the macOS bundle. If a build or a test
+fails, no release is created. Delete the tag and push it again after fixing
+the problem.
+
 ## Requirements
 
 For older versions

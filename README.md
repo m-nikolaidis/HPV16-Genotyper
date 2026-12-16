@@ -62,9 +62,14 @@ The _newer_ versions should be available from github actions
 ### Phylogenetic trees
 
 Gene trees are inferred from the MUSCLE nucleotide alignments with the BioNJ
-distance method implemented by FastME. Distances use FastME's F84 model with
-pairwise deletion of gaps, and BioNJ branch lengths are retained without a
-maximum-likelihood optimization step.
+method implemented by FastME, over Kimura two-parameter distances with
+pairwise deletion of gaps, and 100 bootstrap replicates. The Kimura distance
+and the number of replicates match the settings the published tool used
+through SeaView, which was run with plain neighbour joining rather than BioNJ.
+The bootstrap seed is fixed (`--seed`), so repeated runs give identical
+support values; SeaView had no seed option and its values varied between runs.
+The defaults live in `NJ_METHOD`, `NJ_MODEL`, `NJ_BOOTSTRAP_REPLICATES` and
+`NJ_BOOTSTRAP_SEED` in `hpv16genotyper/appFunctions.py`.
 
 ### Prepare external tools for a Windows package
 

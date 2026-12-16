@@ -18,7 +18,7 @@ class BioNJTreeBuildingTests(unittest.TestCase):
         executable.chmod(0o755)
         return executable
 
-    def test_build_trees_runs_bionj_and_preserves_original_sequence_ids(self):
+    def test_build_trees_runs_bionj_kimura_bootstrap_and_keeps_sequence_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             trees_dir = root / "Phylogenetic_Trees"
@@ -38,12 +38,14 @@ class BioNJTreeBuildingTests(unittest.TestCase):
                 arguments = sys.argv[1:]
                 required = {
                     "--method=I",
-                    "--dna=4",
+                    "--dna=K",
                     "--branch_length=n",
                     "--nb_threads=1",
+                    "--bootstrap=100",
+                    "--seed=1",
                 }
                 if not required.issubset(arguments):
-                    sys.stderr.write("missing BioNJ options")
+                    sys.stderr.write("missing BioNJ/Kimura/bootstrap options")
                     raise SystemExit(2)
 
                 input_path = pathlib.Path(

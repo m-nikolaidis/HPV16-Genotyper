@@ -18,6 +18,15 @@ from Bio import AlignIO, Phylo, SeqIO
 
 pd.options.mode.chained_assignment = None
 
+# Tree inference defaults, passed to FastME as --method/--dna: "I" is BioNJ
+# and "K" the Kimura two-parameter distance. FastME reports them as "BIONJ"
+# and "K2P" in its --output_info summary. "N" (plain NJ) and "4" (F84) are the
+# alternatives.
+NJ_METHOD = "I"
+NJ_MODEL = "K"
+NJ_BOOTSTRAP_REPLICATES = 100
+NJ_BOOTSTRAP_SEED = 1
+
 
 class ExternalToolError(RuntimeError):
     """A subprocess failed in a way that can be shown to the user."""
@@ -932,16 +941,27 @@ class MainFunctions(QObject):
         fastme_bin: str,
         threads: int,
         exe: bool = True,
+        method: str = NJ_METHOD,
+        model: str = NJ_MODEL,
+        bootstrap_replicates: int = NJ_BOOTSTRAP_REPLICATES,
+        seed: int = NJ_BOOTSTRAP_SEED,
     ) -> pathlib.Path:
-        """
-        Compute BioNJ phylogenetic trees with FastME.
+        """Compute neighbour-joining phylogenetic trees with FastME.
+
+        Defaults reproduce the published tool: neighbour joining over Kimura
+        two-parameter distances with ``bootstrap_replicates`` replicates. The
+        bootstrap seed is fixed so that repeated runs on the same alignment
+        give identical support values.
         """
         if not exe:
             trees_dir = outdir / pathlib.Path("Phylogenetic_Trees")
             return trees_dir
 
         trees_dir = outdir / pathlib.Path("Phylogenetic_Trees")
-        logging.info("Initiating FastME BioNJ tree calculation")
+        logging.info(
+            "Initiating FastME tree calculation "
+            f"(method={method}, model={model}, replicates={bootstrap_replicates})"
+        )
 
         def _treeFunc(aln_f):
             tree_file_out = trees_dir / (aln_f.stem + "_NJ_tree.nwk")
@@ -964,11 +984,17 @@ class MainFunctions(QObject):
                     fastme_bin,
                     f"--input_data={phylip_file}",
                     f"--output_tree={temporary_tree}",
-                    "--method=I",
-                    "--dna=4",  # FastME's F84 nucleotide-distance model.
+                    f"--method={method}",
+                    f"--dna={model}",
                     "--branch_length=n",
                     "--nb_threads=1",
                 ]
+                if bootstrap_replicates:
+                    # A fixed seed keeps the support values reproducible.
+                    command += [
+                        f"--bootstrap={bootstrap_replicates}",
+                        f"--seed={seed}",
+                    ]
                 _run_external(
                     command,
                     "FastME",

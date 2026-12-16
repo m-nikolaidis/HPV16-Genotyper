@@ -53,9 +53,9 @@ class WindowsBinaryDownloadTests(unittest.TestCase):
                 """#!/usr/bin/env bash
 set -euo pipefail
 [[ -f install-sh ]]
-[[ " $* " == *" --host=x86_64-w64-mingw32 "* ]]
+[[ " $* " == *" --host=x86_64-stub-mingw32 "* ]]
 [[ " $* " != *" --disable-OpenMP "* ]]
-[[ "${CC##*/}" == "x86_64-w64-mingw32-gcc" ]]
+[[ "${CC##*/}" == "x86_64-stub-mingw32-gcc" ]]
 [[ "${LDFLAGS:-}" == *"-static"* ]]
 mkdir -p src
 printf '%s\n' 'all:' $'\tcp marker src/fastme.exe' > Makefile
@@ -81,7 +81,16 @@ chmod +x install-sh
                 encoding="utf-8",
             )
             autoreconf.chmod(0o755)
-            objdump = fixture_bin / "x86_64-w64-mingw32-objdump"
+            compiler = fixture_bin / "x86_64-stub-mingw32-gcc"
+            # The build itself is faked by the configure/make fixtures above,
+            # so the test needs the compiler to exist, not to work. A stub
+            # keeps the test off the real cross-toolchain, which is installed
+            # only on the packaging host.
+            compiler.write_text(
+                "#!/usr/bin/env bash\nexit 0\n", encoding="utf-8"
+            )
+            compiler.chmod(0o755)
+            objdump = fixture_bin / "x86_64-stub-mingw32-objdump"
             objdump.write_text(
                 """#!/usr/bin/env bash
 set -euo pipefail
@@ -112,6 +121,7 @@ fi
                     "HPV16_FASTME_URL": fastme_archive.as_uri(),
                     "HPV16_FASTME_SHA256": _sha256(fastme_archive),
                     "HPV16_OBJDUMP_MARKER": str(root / "objdump-called"),
+                    "HPV16_MINGW_HOST": "x86_64-stub-mingw32",
                     "PATH": f"{fixture_bin}{os.pathsep}{environment['PATH']}",
                 }
             )
@@ -206,6 +216,14 @@ exec /usr/bin/mv "$@"
                 (binaries / "SHA256SUMS").read_bytes(), previous_manifest
             )
             self.assertEqual((binaries / "fastme.exe").read_bytes(), b"FASTME")
+
+
+    def test_defaults_to_the_mingw_w64_cross_toolchain(self):
+        """The run above overrides the host, so check the default here."""
+        script = DOWNLOAD_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn(
+            'mingw_host="${HPV16_MINGW_HOST:-x86_64-w64-mingw32}"', script
+        )
 
 
 if __name__ == "__main__":

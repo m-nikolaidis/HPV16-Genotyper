@@ -68,15 +68,17 @@ jobs:
           # Resolved by the same lookup the application uses at runtime, so
           # the package cannot miss a tool the app will ask for. Quoting a
           # python -c one-liner here does not survive pixi's own shell.
-          mapfile -t tool_paths < <(pixi run python hpv16genotyper/misc/resolve_tools.py | tr -d '\r')
-          if [[ ${#tool_paths[@]} -eq 0 ]]; then
+          # Read with a while loop, not mapfile: the macOS runner has bash 3.2.
+          binary_args=()
+          while IFS= read -r path; do
+            path="${path%$'\r'}"
+            [ -n "$path" ] || continue
+            binary_args+=(--add-binary "$path${{ matrix.separator }}bin")
+          done < <(pixi run python hpv16genotyper/misc/resolve_tools.py)
+          if [ ${#binary_args[@]} -eq 0 ]; then
             echo "No external tools resolved from the pixi environment" >&2
             exit 1
           fi
-          binary_args=()
-          for path in "${tool_paths[@]}"; do
-            binary_args+=(--add-binary "$path${{ matrix.separator }}bin")
-          done
 
           pixi run pyinstaller \
             --noconfirm \

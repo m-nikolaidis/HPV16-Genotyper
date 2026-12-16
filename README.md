@@ -122,6 +122,30 @@ After an intended change to the results, refresh the reference with
 `--update-expected` and review the diff before committing it. In CI each
 platform uploads its run as a `test-output-<platform>` artifact.
 
+## Releasing
+
+Pushing a `v*` tag builds every platform, runs the tests, and opens a **draft**
+GitHub release with the three packages attached:
+
+```bash
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+Check the draft under Releases on GitHub, then publish it. Nothing is public
+until you do. The assets are:
+
+| file | contents |
+| --- | --- |
+| `HPV16-Genotyper-macos-arm64.zip` | the `.app` bundle, archived with `ditto` |
+| `HPV16-Genotyper-linux-x86_64.tar.gz` | the application directory |
+| `HPV16-Genotyper-windows-x86_64.zip` | the application directory |
+
+Each archive is made on its own runner, because the artifact upload follows
+symlinks and would otherwise flatten the macOS bundle. If a build or a test
+fails, no release is created. Delete the tag and push it again after fixing
+the problem.
+
 ## Requirements
 
 For older versions

@@ -3,6 +3,7 @@ name: Build application
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -84,11 +85,32 @@ jobs:
             "${binary_args[@]}" \
             hpv16genotyper/app.py
 
+      - name: Archive application
+        shell: bash
+        # Archived on the runner, not in the release job: upload-artifact
+        # follows symlinks, which would flatten the macOS .app bundle.
+        run: |
+          set -euo pipefail
+          case "${{ matrix.platform }}" in
+            macos-arm64)
+              ditto -c -k --keepParent "${{ matrix.artifact_path }}" \
+                "HPV16-Genotyper-${{ matrix.platform }}.zip"
+              ;;
+            linux-x86_64)
+              tar -czf "HPV16-Genotyper-${{ matrix.platform }}.tar.gz" \
+                -C dist HPV16-Genotyper
+              ;;
+            *)
+              echo "No archive command for ${{ matrix.platform }}" >&2
+              exit 1
+              ;;
+          esac
+
       - name: Upload application
         uses: actions/upload-artifact@v4
         with:
           name: HPV16-Genotyper-${{ matrix.platform }}
-          path: ${{ matrix.artifact_path }}
+          path: HPV16-Genotyper-${{ matrix.platform }}.*
           if-no-files-found: error
 
   windows-tools:
@@ -205,9 +227,45 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
+      - name: Archive application
+        run: |
+          set -euo pipefail
+          cd dist
+          7z a -tzip "../HPV16-Genotyper-windows-x86_64.zip" HPV16-Genotyper
+
       - name: Upload application
         uses: actions/upload-artifact@v4
         with:
           name: HPV16-Genotyper-windows-x86_64
-          path: dist/HPV16-Genotyper
+          path: HPV16-Genotyper-windows-x86_64.zip
           if-no-files-found: error
+
+  release:
+    # Only for a pushed v* tag, and only once every platform has built and
+    # passed its tests. The release is left as a draft to review and publish.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [pyinstaller, pyinstaller-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download application archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: HPV16-Genotyper-*
+          path: release-files
+          merge-multiple: true
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -l release-files
+          test "$(ls release-files | wc -l)" -eq 3
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --draft \
+            --generate-notes \
+            release-files/*

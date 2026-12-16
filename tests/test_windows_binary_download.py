@@ -2,6 +2,7 @@ import hashlib
 import os
 import pathlib
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -21,6 +22,10 @@ def _sha256(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
+@unittest.skipUnless(
+    sys.platform.startswith("linux"),
+    "the Windows tools are prepared on a Linux packaging host",
+)
 class WindowsBinaryDownloadTests(unittest.TestCase):
     def test_prepares_packaging_ready_windows_tool_directory(self):
         with tempfile.TemporaryDirectory() as tmp:

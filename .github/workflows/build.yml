@@ -41,10 +41,20 @@ jobs:
         # the selected native runner platform in CI instead.
         run: pixi install
 
-      - name: Smoke-test the pipeline with the pixi tools
+      - name: Run unit tests
         env:
           QT_QPA_PLATFORM: offscreen
-        run: pixi run python -m tests.smoke_pipeline
+          HPV16_TEST_OUTPUT: test-output/${{ matrix.platform }}
+        run: pixi run python -m unittest discover -s tests -t . -v
+
+      - name: Upload example-data test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output-${{ matrix.platform }}
+          path: test-output/${{ matrix.platform }}
+          include-hidden-files: true
+          if-no-files-found: warn
 
       - name: Install PyInstaller in pixi environment
         run: pixi run python -m pip install "pyinstaller>=6,<7"
@@ -172,7 +182,7 @@ jobs:
             "${binary_args[@]}" \
             hpv16genotyper/app.py
 
-      - name: Smoke-test the pipeline with the bundled tools
+      - name: Run example data through the bundled tools
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
@@ -182,7 +192,18 @@ jobs:
           for tool in makeblastdb blastn muscle fastme; do
             test -f "$bundled_bin/$tool.exe"
           done
-          pixi run python -m tests.smoke_pipeline "$bundled_bin"
+          pixi run python -m tests.smoke_pipeline \
+            --bin-dir "$bundled_bin" \
+            --output test-output/windows-x86_64
+
+      - name: Upload example-data test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output-windows-x86_64
+          path: test-output/windows-x86_64
+          include-hidden-files: true
+          if-no-files-found: warn
 
       - name: Upload application
         uses: actions/upload-artifact@v4

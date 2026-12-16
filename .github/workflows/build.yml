@@ -60,21 +60,21 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
 
-      - name: Install PyInstaller in pixi environment
-        run: pixi run python -m pip install "pyinstaller>=6,<7"
-
       - name: Bundle application
         shell: bash
         run: |
           set -euo pipefail
 
+          # Resolved by the same lookup the application uses at runtime, so
+          # the package cannot miss a tool the app will ask for. Quoting a
+          # python -c one-liner here does not survive pixi's own shell.
+          mapfile -t tool_paths < <(pixi run python hpv16genotyper/misc/resolve_tools.py | tr -d '\r')
+          if [[ ${#tool_paths[@]} -eq 0 ]]; then
+            echo "No external tools resolved from the pixi environment" >&2
+            exit 1
+          fi
           binary_args=()
-          for binary in makeblastdb blastn muscle fastme; do
-            path="$(pixi run python -c "import shutil; print(shutil.which('$binary') or '')")"
-            if [[ -z "$path" ]]; then
-              echo "Could not resolve $binary from pixi environment" >&2
-              exit 1
-            fi
+          for path in "${tool_paths[@]}"; do
             binary_args+=(--add-binary "$path${{ matrix.separator }}bin")
           done
 
@@ -181,9 +181,6 @@ jobs:
 
       - name: Install pixi environment
         run: pixi install
-
-      - name: Install PyInstaller in pixi environment
-        run: pixi run python -m pip install "pyinstaller>=6,<7"
 
       - name: Bundle application
         env:

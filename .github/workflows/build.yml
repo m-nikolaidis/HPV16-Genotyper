@@ -3,6 +3,8 @@ name: Build application
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -39,6 +41,11 @@ jobs:
         # the selected native runner platform in CI instead.
         run: pixi install
 
+      - name: Smoke-test the pipeline with the pixi tools
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: pixi run python -m tests.smoke_pipeline
+
       - name: Install PyInstaller in pixi environment
         run: pixi run python -m pip install "pyinstaller>=6,<7"
 
@@ -67,9 +74,119 @@ jobs:
             "${binary_args[@]}" \
             hpv16genotyper/app.py
 
-      - name: Upload macOS application
+      - name: Upload application
         uses: actions/upload-artifact@v4
         with:
           name: HPV16-Genotyper-${{ matrix.platform }}
           path: ${{ matrix.artifact_path }}
+          if-no-files-found: error
+
+  windows-tools:
+    # BLAST+ and MUSCLE are downloaded as official Windows builds; FastME has
+    # none, so it is cross-compiled with MinGW-w64 here.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install cross-build toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            autoconf automake make mingw-w64
+
+      - name: Cache downloaded archives
+        uses: actions/cache@v4
+        with:
+          path: downloads/windows/cache
+          key: windows-tools-${{ hashFiles('hpv16genotyper/misc/download_windows_binaries.sh') }}
+
+      - name: Download and build Windows tools
+        run: ./hpv16genotyper/misc/download_windows_binaries.sh
+
+      - name: Upload Windows tools
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tools
+          path: downloads/windows/bin
+          if-no-files-found: error
+          retention-days: 7
+
+  pyinstaller-windows:
+    needs: windows-tools
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download Windows tools
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-tools
+          path: windows-tools
+
+      - name: Verify Windows tools
+        working-directory: windows-tools
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS
+          ./blastn.exe -version
+          ./makeblastdb.exe -version
+          ./muscle.exe -version
+          ./fastme.exe --version
+
+      - name: Set up pixi
+        uses: prefix-dev/setup-pixi@v0.8.1
+        with:
+          pixi-version: latest
+          cache: true
+
+      - name: Install pixi environment
+        run: pixi install
+
+      - name: Install PyInstaller in pixi environment
+        run: pixi run python -m pip install "pyinstaller>=6,<7"
+
+      - name: Bundle application
+        env:
+          # Keep Git Bash from rewriting the "source;destination" arguments.
+          MSYS_NO_PATHCONV: "1"
+        run: |
+          set -euo pipefail
+
+          binary_args=()
+          for file in windows-tools/*.exe windows-tools/*.dll; do
+            binary_args+=(--add-binary "$file;bin")
+          done
+
+          pixi run pyinstaller \
+            --noconfirm \
+            --clean \
+            --windowed \
+            --onedir \
+            --name HPV16-Genotyper \
+            --add-data "hpv16genotyper/resources;resources" \
+            "${binary_args[@]}" \
+            hpv16genotyper/app.py
+
+      - name: Smoke-test the pipeline with the bundled tools
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          test -f dist/HPV16-Genotyper/HPV16-Genotyper.exe
+          bundled_bin="dist/HPV16-Genotyper/_internal/bin"
+          for tool in makeblastdb blastn muscle fastme; do
+            test -f "$bundled_bin/$tool.exe"
+          done
+          pixi run python -m tests.smoke_pipeline "$bundled_bin"
+
+      - name: Upload application
+        uses: actions/upload-artifact@v4
+        with:
+          name: HPV16-Genotyper-windows-x86_64
+          path: dist/HPV16-Genotyper
           if-no-files-found: error

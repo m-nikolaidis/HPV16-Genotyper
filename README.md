@@ -69,7 +69,10 @@ maximum-likelihood optimization step.
 ### Prepare external tools for a Windows package
 
 The Windows executables are downloaded on demand and are not stored in Git.
-On a Debian or Ubuntu packaging host, install the required cross-build tools:
+The `Build application` GitHub workflow does this automatically (job
+`windows-tools`), bundles the result into the Windows package and runs
+`tests/smoke_pipeline.py` against the bundled executables. To do it by hand
+on a Debian or Ubuntu packaging host, install the required cross-build tools:
 
 ```bash
 sudo apt install curl tar coreutils make autoconf automake mingw-w64

@@ -2,13 +2,22 @@
 authors = ["Marios Nikolaidis <marionik23@gmail.com>"]
 channels = ["conda-forge", "bioconda"]
 name = "HPV16-Genotyper"
-platforms = ["osx-arm64", "linux-64"]
+platforms = ["osx-arm64", "linux-64", "win-64"]
 version = "0.1.0"
 
 [tasks]
 
 [dependencies]
 python = "3.12.*"
+
+# Bioconda has no Windows builds of the external tools. Windows packages get
+# them from hpv16genotyper/misc/download_windows_binaries.sh (run in CI).
+[target.linux-64.dependencies]
+blast = ">=2.17.0,<3"
+muscle = "==3.8.1551"
+fastme = ">=2.1.6.3,<3"
+
+[target.osx-arm64.dependencies]
 blast = ">=2.17.0,<3"
 muscle = "==3.8.1551"
 fastme = ">=2.1.6.3,<3"

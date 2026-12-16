@@ -101,6 +101,8 @@ Untracked/*
 # MS office and simple text
 *.docx
 *.xlsx
+# Required at runtime by the annotation step; must ship with the app.
+!hpv16genotyper/resources/SNPs_annotation.xlsx
 *.pptp
 *.txt
 

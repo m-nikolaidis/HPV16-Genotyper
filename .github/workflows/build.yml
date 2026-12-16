@@ -17,7 +17,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          # macos-15 and macos-26 are the only images GitHub still offers;
+          # a retired label leaves the job cancelled with no log at all.
+          # Plain "macos-15" is the arm64 image.
+          - os: macos-15
             platform: macos-arm64
             separator: ":"
             artifact_path: dist/HPV16-Genotyper.app

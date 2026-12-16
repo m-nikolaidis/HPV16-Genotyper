@@ -101,6 +101,27 @@ An alternative output directory can be passed as the first argument:
 ./hpv16genotyper/misc/download_windows_binaries.sh /path/to/windows-tools
 ```
 
+## Testing
+
+```bash
+QT_QPA_PLATFORM=offscreen pixi run python -m unittest discover -s tests -t . -v
+```
+
+The suite includes an end-to-end run on `hpv16genotyper/misc/exampleData.fa`
+(three HPV16 genomes and one HPV35 genome that must be filtered out). Its
+result tables are compared with `tests/expected/exampleData/`, each tree must
+have exactly the same relationships (unrooted topology) as the reference tree
+there, and the full output of the run is kept in `test-output/exampleData/`.
+To run only that test, optionally with other executables:
+
+```bash
+QT_QPA_PLATFORM=offscreen pixi run python -m tests.smoke_pipeline [--bin-dir DIR]
+```
+
+After an intended change to the results, refresh the reference with
+`--update-expected` and review the diff before committing it. In CI each
+platform uploads its run as a `test-output-<platform>` artifact.
+
 ## Requirements
 
 For older versions

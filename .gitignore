@@ -100,3 +100,6 @@ Untracked/*
 # Compiled versions
 Compile/*
 !requirements.txt
+
+# Output of the end-to-end test run (tests/smoke_pipeline.py)
+test-output/
